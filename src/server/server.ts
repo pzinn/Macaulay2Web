@@ -867,7 +867,26 @@ const checkAndWrite = function (
 };
 
 const socketInputAction = function (socket: Socket, client: Client) {
-  return function (msg: string) {
+  return function (msg: unknown) {
+    if (typeof msg !== "string") {
+      let payloadType: string = typeof msg;
+      if (msg === null) payloadType = "null";
+      else if (Array.isArray(msg)) payloadType = "array";
+      else if (Buffer.isBuffer(msg)) payloadType = "buffer";
+      logger.warn(
+        "Rejected malformed input: " +
+          JSON.stringify({
+            reason: "input must be a string",
+            socketId: socket.id,
+            address: socket.handshake.address,
+            transport: socket.conn?.transport?.name,
+            userAgent: socket.handshake.headers?.["user-agent"]?.slice(0, 256),
+            payloadType,
+          }),
+        client
+      );
+      return;
+    }
     logger.info("Receiving input: " + short(msg), client);
     if (msg == "\x03") clearCompletionOutputBuffer(client);
     //      updateLastActiveTime(client); // only output now triggers that
@@ -1088,6 +1107,7 @@ const mathServer = function (o) {
 
 export {
   mathServer,
+  socketInputAction,
   emitViaClientSockets,
   safeEmit,
   io,
