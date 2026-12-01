@@ -1,8 +1,7 @@
 import { scrollDown } from "./htmlTools";
 import { socket } from "./main";
 import { Chat } from "../common/chatClass";
-import { autoRender } from "./autoRender";
-import { mdToHTML } from "./md";
+import { renderChatContent } from "./chatMarkdown";
 
 const deleteChat = function (h) {
   const el = document.getElementById("message-" + h);
@@ -60,10 +59,9 @@ const chatAction = function (msg: Chat, index?) {
     const s2 = document.createElement("b");
     s2.textContent = msg.alias;
     s2.dataset.message = msg.alias;
-    const s3 = document.createElement("span");
-    //  s3.textContent = msg.message;
-    s3.innerHTML = mdToHTML(msg.message, "br", null);
-    autoRender(s3);
+    const s3 = document.createElement("div");
+    s3.className = "chat-message-body";
+    renderChatContent(s3, msg);
     const recipients = msg.recipientsSummary
       ? " (to " + msg.recipientsSummary + ")"
       : "";

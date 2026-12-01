@@ -46,6 +46,7 @@
     "greenlock-express": "^4.0.3",
     "html-entities": "^2.3.2",
     "http-auth": "^4.2.1",
+    "markdown-it": "^15.0.3",
     "multer": "^2.0.0",
     "prismjs": "^1.25.0",
     "prismjs-macaulay2": "^0.1.0",

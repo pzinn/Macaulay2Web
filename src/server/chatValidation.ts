@@ -1,4 +1,5 @@
-import { Chat } from "../common/chatClass";
+import { encode } from "html-entities";
+import { Chat, chatImageBytes, maxChatImageBytes } from "../common/chatClass";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -9,7 +10,17 @@ type ChatParseResult =
 
 export const parseIncomingChat = (payload: unknown): ChatParseResult => {
   if (!isRecord(payload)) return { error: "payload must be an object" };
-  const { type, alias, time, text, message, index, recipients } = payload;
+  const {
+    type,
+    alias,
+    time,
+    text,
+    message,
+    markdown,
+    images,
+    index,
+    recipients,
+  } = payload;
   if (type !== "message" && type !== "restore" && type !== "delete")
     return { error: "type must be message, restore, or delete" };
   if (typeof alias !== "string") return { error: "alias must be a string" };
@@ -33,7 +44,36 @@ export const parseIncomingChat = (payload: unknown): ChatParseResult => {
     return { chat };
   }
   if (typeof text !== "string") return { error: "text must be a string" };
-  if (typeof message !== "string") return { error: "message must be a string" };
+  if (markdown === undefined) {
+    if (typeof message !== "string")
+      return { error: "message must be a string" };
+    if (images !== undefined) return { error: "images require Markdown" };
+    chat.message = message;
+  } else {
+    if (typeof markdown !== "string")
+      return { error: "markdown must be a string" };
+    chat.markdown = markdown;
+    chat.message = encode(markdown || "[image]");
+    if (images !== undefined) {
+      if (!Array.isArray(images)) return { error: "images must be an array" };
+      let imageBytes = 0;
+      chat.images = [];
+      for (const image of images) {
+        if (
+          !isRecord(image) ||
+          typeof image.src !== "string" ||
+          typeof image.alt !== "string"
+        )
+          return { error: "each image must have a string src and alt" };
+        const bytes = chatImageBytes(image.src);
+        if (bytes === null) return { error: "invalid chat image data" };
+        imageBytes += bytes;
+        if (imageBytes > maxChatImageBytes)
+          return { error: "chat images exceed 512 KiB in total" };
+        chat.images.push({ src: image.src, alt: image.alt.slice(0, 256) });
+      }
+    }
+  }
   if (!isRecord(recipients)) return { error: "recipients must be an object" };
   const normalizedRecipients = Object.create(null);
   for (const [id, aliases] of Object.entries(recipients)) {
@@ -48,7 +88,6 @@ export const parseIncomingChat = (payload: unknown): ChatParseResult => {
       aliases === null ? null : (aliases as string[]).slice();
   }
   chat.text = text;
-  chat.message = message;
   chat.recipients = normalizedRecipients;
   return { chat };
 };
@@ -76,6 +115,8 @@ export const describeChatPayload = (payload: unknown) => {
     time: describeValue(payload.time),
     text: describeValue(payload.text),
     message: describeValue(payload.message),
+    markdown: describeValue(payload.markdown),
+    images: describeValue(payload.images),
     index: describeValue(payload.index),
     recipients: describeValue(payload.recipients),
   };

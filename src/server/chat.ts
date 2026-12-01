@@ -21,11 +21,31 @@ const chatBlackList: string[] = [];
 let chatBlock = false;
 let chatCounter = 0;
 
+// Escaping brackets or parentheses with backslashes would create math delimiters.
+const escapeMarkdown = (text: string) =>
+  text.replace(/[\\`*_{}[\]()#+.!|<>&$~\-]/g, (ch) =>
+    "&[]()".includes(ch) ? "&#" + ch.charCodeAt(0) + ";" : "\\" + ch
+  );
+
+const setChatMarkdown = (chat: Chat, markdown: string) => {
+  chat.markdown = markdown;
+  chat.message = encode(markdown);
+};
+
+const shellFence = (text: string) => {
+  let length = 3;
+  for (const match of text.matchAll(/`+/g))
+    length = Math.max(length, match[0].length + 1);
+  const fence = "`".repeat(length);
+  return fence + "sh\n" + text + (text.endsWith("\n") ? "" : "\n") + fence;
+};
+
 const systemChat = function (client: Client | null, msg: string) {
   const chat: Chat = {
-    message: msg,
     alias: "System",
     type: "message",
+    plainText: msg,
+    message: encode(msg),
     time: Date.now(),
     index: chatCounter++,
   };
@@ -109,20 +129,19 @@ const socketChatAction = function (socket: Socket, client: Client) {
   const chatRun = function (chat: Chat, runCmd: string) {
     if (admin)
       execInInstance(client, decode(runCmd), function (out) {
-        const msg = "```sh\n" + runCmd + "\n```\n```sh\n" + encode(out) + "```";
         chat.recipients = null; // won't be recorded
         chat.index = chatCounter++;
-        chat.message = msg;
+        setChatMarkdown(chat, shellFence(runCmd) + "\n\n" + shellFence(out));
         safeEmit(socket, "chat", chat); // only sent to sender
       });
     else {
       chat.recipients = null; // won't be recorded
       chat.index = chatCounter++;
-      chat.message = "/r temporarily disabled";
+      setChatMarkdown(chat, "/r temporarily disabled");
       safeEmit(socket, "chat", chat); // only sent to sender
     }
   };
-  const chatListUsers = function (chat: Chat, activeonly?: boolean) {
+  const chatListUsers = function (activeonly: boolean) {
     let clientsList = Object.values(clients).sort(function (a, b) {
       const timea = a.instance ? a.instance.lastActiveTime : 0;
       const timeb = b.instance ? b.instance.lastActiveTime : 0;
@@ -137,42 +156,36 @@ const socketChatAction = function (socket: Socket, client: Client) {
         (client1) => client1.instance && client1.sockets.length > 0
       );
 
-    chat.message =
-      "| id | sockets | output | last | docker | inputs | active time " +
-      clientsList
-        .map(
-          (client) =>
-            "\n|" +
-            client.id +
-            "|" +
-            client.sockets
-              .map((x) => x.handshake.address)
-              .sort()
-              //              .filter((v, i, o) => v !== o[i - 1]) // this suppresses repeats...
-              .join("\\n") +
-            "|" +
-            client.savedOutput.length +
-            "|\t" +
-            client.savedOutput
-              .substring(client.savedOutput.length - 48)
-              .replace(/[^ -z{}]/g, " ") +
-            "\t|" +
-            (client.instance
-              ? client.instance.containerName +
-                "|" +
-                client.instance.numInputs +
-                "|" +
-                new Date(client.instance.lastActiveTime)
-                  .toISOString()
-                  .replace("T", " ")
-                  .substr(0, 19)
-              : "")
-        )
-        .join("");
+    return [
+      "| id | sockets | output | last | docker | inputs | active time |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...clientsList.map((client) => {
+        const instance = client.instance;
+        const cells = [
+          client.id,
+          client.sockets
+            .map((socket) => socket.handshake.address)
+            .sort()
+            .join(", "),
+          String(client.savedOutput.length),
+          client.savedOutput.slice(-48).replace(/[^ -~]/g, " "),
+          instance?.containerName || "",
+          instance ? String(instance.numInputs) : "",
+          instance
+            ? new Date(instance.lastActiveTime)
+                .toISOString()
+                .slice(0, 19)
+                .replace("T", " ")
+            : "",
+        ];
+        return "| " + cells.map(escapeMarkdown).join(" | ") + " |";
+      }),
+    ].join("\n");
   };
   const chatSlash = function (chat: Chat) {
     chat.alias = chat.text; // ! a form of echo. primitive html stripping
-    chat.message = "";
+    delete chat.images;
+    let response = "";
     chat.recipients = null; // message not destined to be broadcast or recorded
     chat.index = chatCounter++; // it still has its number for client purposes
     //    const ind = chat.alias.indexOf(" ");
@@ -186,7 +199,7 @@ const socketChatAction = function (socket: Socket, client: Client) {
         const flag = i === -1;
         if (flag) options.premiumList.push(id);
         else options.premiumList.splice(i, 1);
-        chat.message += id + " (" + flag + ") ";
+        response += escapeMarkdown(id) + " (" + flag + ") ";
       });
     } else if ("stop".startsWith(cmd) && admin) {
       if (cmd == "stop") {
@@ -195,36 +208,47 @@ const socketChatAction = function (socket: Socket, client: Client) {
           logger.info("Exiting");
           process.exit(0);
         }, 5000);
-      } else chat.message = "Please type 'stop' in full";
+      } else response = "Please type 'stop' in full";
     } else if ("block".startsWith(cmd) && admin) {
       if (ind < 0) {
         // toggle full block
         chatBlock = !chatBlock;
-        chat.message = " (" + chatBlock + ")";
+        response = " (" + chatBlock + ")";
       } else
         args.split(" ").forEach((name) => {
           const i = chatBlackList.indexOf(name);
           if (i < 0) {
             chatBlackList.push(name);
-            chat.message += name + " (true) ";
+            response += escapeMarkdown(name) + " (true) ";
           } else {
             chatBlackList.splice(i, 1);
-            chat.message += name + " (false) ";
+            response += escapeMarkdown(name) + " (false) ";
           }
         });
-    } else if ("list".startsWith(cmd)) chatListUsers(chat, args == "short");
+    } else if ("list".startsWith(cmd))
+      response = chatListUsers(args == "short");
     else if (cmd != "run" && cmd != "kill") {
-      chat.message = "List of / commands:<ul>";
-      if (admin)
-        chat.message +=
-          "<li><b>/list [short]</b> – list all users</li><li><b>/run [command]</b> – run a linux command</li><li><b>/kill [id]</b> – kill your (or someone else's) Macaulay2 session and container</li><li><b>/block [id,ip]</b> – block all or some users from chat</li><li><b>/stop</b> – stop the server</li><li><b>/premium [id]</b> toggle premium status";
-      else
-        chat.message +=
-          "<li><b>/list</b> – list all users with your id</li><li><b>/run [command]</b> – run a linux command</li><li><b>/kill</b> – kill your Macaulay2 session and container</li>";
-      chat.message += "</ul>";
+      const commands = admin
+        ? [
+            "- **/list [short]** - list all users",
+            "- **/run [command]** - run a Linux command",
+            "- **/kill [id]** - kill your or another user's Macaulay2 session and container",
+            "- **/block [id,ip]** - block all or some users from chat",
+            "- **/stop** - stop the server",
+            "- **/premium [id]** - toggle premium status",
+          ]
+        : [
+            "- **/list** - list your user ID",
+            "- **/run [command]** - currently disabled for regular users",
+            "- **/kill** - kill your Macaulay2 session and container",
+          ];
+      response = "List of / commands:\n\n" + commands.join("\n");
     }
     if ("run".startsWith(cmd)) chatRun(chat, args);
-    else safeEmit(socket, "chat", chat); // only sent to sender. "run" has delayed output
+    else {
+      setChatMarkdown(chat, response);
+      safeEmit(socket, "chat", chat);
+    }
     if ("kill".startsWith(cmd)) {
       if (ind > 0 && admin) {
         // kill others

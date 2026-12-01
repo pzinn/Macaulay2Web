@@ -524,7 +524,7 @@ class WasmSocket {
     this.fire("chat", {
       type: "message",
       alias: "System",
-      message,
+      plainText: message,
       time: Date.now(),
       index: this.chatCounter++,
     });

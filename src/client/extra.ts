@@ -16,7 +16,14 @@ import {
 import { socketChat, syncChat } from "./chat";
 import { useWasmEngine } from "./wasmEngine";
 import { initTutorials, renderLessonMaybe } from "./tutorials";
-import { Chat } from "../common/chatClass";
+import {
+  Chat,
+  chatImageBytes,
+  chatImageTypes,
+  maxChatImageBytes,
+} from "../common/chatClass";
+import { readChatContent } from "./chatMarkdown";
+import { encode } from "html-entities";
 import {
   escapeKeyHandling,
   autoCompleteHandling,
@@ -1307,18 +1314,11 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
   if (chatForm) {
     const chatInput = document.getElementById("chatInput") as HTMLElement;
     const chatAlias = document.getElementById("chatAlias") as HTMLInputElement;
-    const maxChatImageBytes = 512 * 1024;
-    const allowedChatImageTypes = new Set([
-      "image/gif",
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ]);
     const insertChatNode = function (node: Node) {
       chatInput.focus();
       const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && chatInput.contains(sel.anchorNode)) {
-        const range = sel.getRangeAt(0);
+      const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+      if (range && chatInput.contains(range.commonAncestorContainer)) {
         range.deleteContents();
         range.insertNode(node);
         range.setStartAfter(node);
@@ -1330,7 +1330,7 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
       }
     };
     const insertChatImage = function (file: File) {
-      if (!allowedChatImageTypes.has(file.type)) {
+      if (!chatImageTypes.has(file.type)) {
         alert("Only PNG, JPEG, GIF, or WebP images can be dropped into chat.");
         return;
       }
@@ -1376,12 +1376,23 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
       if (e.key == "Enter" && e.shiftKey) e.stopPropagation(); // shift-enter, don't want it to kick in run-in-editor behavior
       if (e.key == "Enter" && !e.shiftKey) {
         e.preventDefault();
-        const txt = chatInput.textContent.trim();
-        if (txt != "" || chatInput.querySelector("img")) {
+        const { text: markdown, images } = readChatContent(chatInput);
+        const txt = markdown.trim();
+        if (txt || images.length) {
+          const imageBytes = images.reduce(
+            (size, image) => size + chatImageBytes(image.src),
+            0
+          );
+          if (imageBytes > maxChatImageBytes) {
+            alert("Chat images must be at most 512 KB in total.");
+            return;
+          }
           const msg: Chat = {
             type: "message",
             alias: chatAlias.value,
-            message: chatInput.innerHTML,
+            markdown,
+            message: encode(markdown || "[image]"),
+            images: images.length ? images : undefined,
             text: txt || "[image]",
             time: Date.now(),
           };
@@ -1412,6 +1423,12 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
           chatInput.textContent = "";
         }
       }
+    };
+    chatInput.onpaste = function (e) {
+      e.preventDefault();
+      const text = e.clipboardData.getData("text/plain");
+      if (text) insertChatNode(document.createTextNode(text));
+      else Array.from(e.clipboardData.files).forEach(insertChatImage);
     };
     chatInput.ondragover = function (e) {
       e.preventDefault();

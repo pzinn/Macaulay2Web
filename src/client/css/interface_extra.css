@@ -782,6 +782,18 @@ button.accordionOpen .material-icons {
     border-collapse: collapse;
 }
 
+.chat-message-body > :first-child {
+    margin-top: 0;
+}
+
+.chat-message-body > :last-child {
+    margin-bottom: 0;
+}
+
+#chatInput {
+    white-space: pre-wrap;
+}
+
 .chat-inline-image {
     display: block;
     max-width: min(100%, 36rem);

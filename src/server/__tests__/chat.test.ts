@@ -5,6 +5,7 @@ import type { Socket } from "socket.io";
 const mocks = vi.hoisted(() => ({
   warn: vi.fn(),
   info: vi.fn(),
+  execInInstance: vi.fn(),
   safeEmit: vi.fn(),
   emitViaClientSockets: vi.fn(),
   clients: {} as Record<string, any>,
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../logger", () => ({
   logger: { warn: mocks.warn, info: mocks.info },
 }));
-vi.mock("../exec", () => ({ execInInstance: vi.fn() }));
+vi.mock("../exec", () => ({ execInInstance: mocks.execInInstance }));
 vi.mock("../server", () => ({
   ...mocks,
   short: (msg: string) => msg.substring(0, 50),
@@ -161,6 +162,20 @@ describe("incoming chat validation", () => {
 });
 
 describe("valid chat behavior", () => {
+  it("sends the first welcome notice as plain text", () => {
+    handle(restore);
+    const welcome = "Welcome Alice (user id sender) !";
+    expect(mocks.emitViaClientSockets).toHaveBeenCalledWith(
+      client,
+      "chat",
+      expect.objectContaining({
+        alias: "System",
+        plainText: welcome,
+        message: welcome,
+      })
+    );
+  });
+
   it.each(["hello", "", "[image]"])(
     "broadcasts messages with text %j",
     (text) => {
@@ -211,10 +226,75 @@ describe("valid chat behavior", () => {
     expect(mocks.safeEmit).toHaveBeenCalledWith(
       socket,
       "chat",
-      expect.objectContaining({ alias: "/help", recipients: null })
+      expect.objectContaining({
+        alias: "/help",
+        recipients: null,
+        markdown: expect.stringContaining("- **/list**"),
+      })
     );
     handle(restore);
     expect(mocks.safeEmit).toHaveBeenLastCalledWith(socket, "chat", []);
+  });
+
+  it("broadcasts Markdown with validated images and restores it", () => {
+    const image = {
+      src: "data:image/png;base64,YQ==",
+      alt: "sample",
+    };
+    handle({ ...message(), markdown: "x < y", images: [image] });
+    const expected = expect.objectContaining({
+      markdown: "x < y",
+      message: "x &lt; y",
+      images: [image],
+    });
+    expect(mocks.safeEmit).toHaveBeenLastCalledWith(mocks.io, "chat", expected);
+    handle(restore);
+    expect(mocks.safeEmit).toHaveBeenLastCalledWith(socket, "chat", [expected]);
+  });
+
+  it("rejects remote images, non-image types and oversized image sets", () => {
+    const largeImage = {
+      src:
+        "data:image/png;base64," + Buffer.alloc(300 * 1024).toString("base64"),
+      alt: "",
+    };
+    for (const images of [
+      [{ src: "https://example.org/example.png", alt: "remote" }],
+      [{ src: "data:text/plain;base64,YQ==", alt: "text" }],
+      [{ src: "data:image/png;base64,not base64", alt: "" }],
+      [largeImage, largeImage],
+    ]) {
+      handle({ ...message(), markdown: "", images });
+    }
+    expect(mocks.warn).toHaveBeenCalledTimes(4);
+    expect(mocks.safeEmit).not.toHaveBeenCalled();
+  });
+
+  it("returns a Markdown table for /list and escapes cell separators", () => {
+    mocks.clients.sender = { ...client, sockets: [socket], savedOutput: "x|y" };
+    handle({ ...message(), text: "/list" });
+    const reply = mocks.safeEmit.mock.calls.at(-1)[2];
+    expect(reply.markdown).toContain(
+      "| --- | --- | --- | --- | --- | --- | --- |"
+    );
+    expect(reply.markdown).toContain("x\\|y");
+  });
+
+  it("formats /run replies as literal shell blocks even when output contains a fence", async () => {
+    mocks.execInInstance.mockImplementation((_client, _command, callback) =>
+      callback("<sample>\n```")
+    );
+    const adminHandle = (await import("../chat")).socketChatAction(socket, {
+      id: "admin",
+    } as Client);
+    adminHandle({ ...message(), text: "/run sample" });
+    expect(mocks.safeEmit).toHaveBeenLastCalledWith(
+      socket,
+      "chat",
+      expect.objectContaining({
+        markdown: "```sh\nsample\n```\n\n````sh\n<sample>\n```\n````",
+      })
+    );
   });
 
   it("does not trust server-owned fields or dictionary prototypes", () => {
@@ -223,11 +303,13 @@ describe("valid chat behavior", () => {
       id: "forged",
       index: 999,
       recipientsSummary: "forged",
+      plainText: "server-only display data",
     });
     expect(mocks.safeEmit.mock.calls[0][2]).not.toHaveProperty("id");
     expect(mocks.safeEmit.mock.calls[0][2]).not.toHaveProperty(
       "recipientsSummary"
     );
+    expect(mocks.safeEmit.mock.calls[0][2]).not.toHaveProperty("plainText");
     expect(mocks.safeEmit.mock.calls[0][2].index).toBe(0);
     const recipients = JSON.parse(
       '{"__proto__":null,"constructor":null,"toString":null}'

@@ -23,7 +23,7 @@ const delimiters = [
 ];
 
 const katexOptions = {
-  macros: katexMacros,
+  macros: { ...katexMacros },
   //  delimiters: delimiters, // not needed: auto-render bypassed
   displayMode: true,
   fleqn: true,
@@ -49,7 +49,12 @@ const katexOptions = {
 
 katexOptions.ignoredTags.push("text"); // svg text
 
-const findEndOfMath = function (delimiter, text, startIndex) {
+const findEndOfMath = function (
+  delimiter: string,
+  text: string,
+  startIndex: number,
+  endIndex = text.length
+) {
   // Adapted from
   // https://github.com/Khan/perseus/blob/master/src/perseus-markdown.jsx
   let index = startIndex;
@@ -57,7 +62,7 @@ const findEndOfMath = function (delimiter, text, startIndex) {
 
   const delimLength = delimiter.length;
 
-  while (index < text.length) {
+  while (index + delimLength <= endIndex) {
     const character = text[index];
 
     if (
@@ -207,4 +212,4 @@ const autoRender = function (elem) {
   }
 };
 
-export { autoRender };
+export { autoRender, delimiters, findEndOfMath, katexMacros };
