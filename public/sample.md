@@ -10,8 +10,8 @@ so they can work through your lessons.
 The line that begins with # is
 the title for the tutorial.  Lines that begin with ## give the names
 of each lesson.  Macaulay2
-code that you wish to become buttons should be enclosed by backquotes (	`	) or
-triple backquotes (	```	), as is shown below.
+code that you wish to become buttons should be enclosed by single backticks
+or fenced with triple backticks, as shown below.
 
 Blank lines start new paragraphs.
 
@@ -41,8 +41,9 @@ f = x -> (
 
 ## KaTeX
 We use katex, which means that you can include math, in the following way:
-using **\(** **\)** for inline: \(f(x) = x^3-\sin x + 1\), or in display form via
-**\[** **\]**:
+using **\\(** and **\\)** for inline math: \(f(x) = x^3-\sin x + 1\).
+For display math, use **\\[** and **\\]**:
+
 \[ \sum_{i=0}^n (x_i y_i + 1). \]
 
 
@@ -51,11 +52,13 @@ Other recognized markdown includes:
 * lists
 * *various* _standard_ **style** __modifications__
 * [links](https://github.com/pzinn/Macaulay2Web)
-* tables
-| 1 | 2 | 3 |
-| 4 | 5 | 6 |
 
-Caveat: markdown conversion can interfere with (Ka)TeX code.
+Tables use a header followed by a row of dashes:
+
+| A   | B   | C   |
+| --- | --- | --- |
+| 1   | 2   | 3   |
+| 4   | 5   | 6   |
 
 ## Other accepted formats
 

@@ -16,6 +16,7 @@ import {
 import { socketChat, syncChat } from "./chat";
 import { useWasmEngine } from "./wasmEngine";
 import { initTutorials, renderLessonMaybe } from "./tutorials";
+import { convertTutorialMarkdown } from "./tutorialMarkdown";
 import {
   Chat,
   chatImageBytes,
@@ -542,6 +543,7 @@ const extra1 = function () {
   let tab = url.hash;
   initTutorials({
     openInEditor: (text, fileName) => openTutorialInEditor(text, fileName),
+    convertMarkdown: convertTutorialMarkdown,
   });
 
   let oldTab = "";

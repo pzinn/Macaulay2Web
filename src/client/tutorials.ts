@@ -4,7 +4,6 @@ import {
   addAccordionButton,
 } from "./accordion";
 import { autoRender } from "./autoRender";
-import { mdToHTML, escapeHTML } from "./md";
 import { language } from "./htmlTools";
 import Prism from "prismjs";
 import "prismjs-macaulay2";
@@ -22,6 +21,7 @@ interface TutorialOptions {
   standalone?: boolean;
   unfold?: boolean;
   openInEditor?: (text: string, fileName: string) => void;
+  convertMarkdown?: (source: string) => string;
 }
 
 type TutorialRoute = {
@@ -39,7 +39,7 @@ let tutorialOptions: Required<
     | "unfold"
   >
 > &
-  Pick<TutorialOptions, "openInEditor">;
+  Pick<TutorialOptions, "openInEditor" | "convertMarkdown">;
 
 const setTutorialBreakClosed = function (
   hr: HTMLElement,
@@ -117,8 +117,16 @@ const processTutorialOutput = function (
 };
 
 const processTutorial = function (theHtml: string) {
-  const el = document.createElement("div");
-  el.innerHTML = theHtml;
+  const container = document.createElement("div");
+  container.innerHTML = theHtml;
+  const root = container.firstElementChild;
+  const markdownBody =
+    container.children.length === 1 &&
+    root instanceof HTMLElement &&
+    root.hasAttribute("data-m2web-markdown-tutorial")
+      ? root
+      : null;
+  const el = markdownBody ?? container;
   // minor improvement: because <code> use white-space: pre, we remove extra spacing
   const codes = Array.from(el.getElementsByTagName("code"));
   for (const code of codes)
@@ -138,7 +146,9 @@ const processTutorial = function (theHtml: string) {
         Prism.languages.macaulay2
       );
     }
-  autoRender(el); // convert all the LaTeX at once
+  if (markdownBody)
+    el.querySelectorAll("[data-m2web-tutorial-math]").forEach(autoRender);
+  else autoRender(el);
   // add accordions
   const accs = Array.from(el.querySelectorAll(".accordion"));
   for (const acc of accs) {
@@ -222,6 +232,11 @@ const uploadTutorial = function () {
   let fileName = file.name;
   console.log("tutorial " + fileName + " upload started");
   fileName = fileName.replace(/[^\w.]/g, "");
+  const { convertMarkdown } = tutorialOptions;
+  if (fileName.endsWith(".md") && !convertMarkdown) {
+    showTutorialUploadDialog("Markdown upload requires the full interface.");
+    return;
+  }
   if (
     fileName.endsWith(".md") ||
     fileName.endsWith(".html") ||
@@ -233,7 +248,7 @@ const uploadTutorial = function () {
     reader.onload = function (event) {
       let txt = event.target.result as string;
       if (fileName.endsWith(".md")) {
-        txt = markdownToHTML(txt);
+        txt = convertMarkdown(txt);
         fileName = fileName.substring(0, fileName.length - 3) + ".html";
         const file1 = new File([txt], fileName);
         uploadTutorial1(file1, fileName);
@@ -403,20 +418,6 @@ const renderLesson = function (newTutorialIndex, newLessonNr): void {
   updateTutorialNav();
 };
 
-const markdownToHTML = function (markdownText) {
-  const txt = mdToHTML(escapeHTML(markdownText), null, "p");
-  return (
-    "<!DOCTYPE html>\n<html>\n<body>\n" +
-    txt
-      .replace(/<h1>/, "<header><h1>")
-      .replace(/<h2>/, "<section><header><h2 >")
-      .replace(/<h2>/g, "</section><section><header><h2>")
-      .replace(/(<\/h2>|<\/h1>)/g, "$1</header>") +
-    "</section>" +
-    "\n</body>\n</html>\n"
-  ); //eww
-};
-
 const startingTutorials = [
   "welcome",
   "basic",
@@ -461,6 +462,7 @@ const initTutorials = function (options: TutorialOptions = {}) {
       options.unfold === true ||
       new URLSearchParams(window.location.search).has("unfold"),
     openInEditor: options.openInEditor,
+    convertMarkdown: options.convertMarkdown,
   };
   tutorialIndex = null;
   lessonNr = 1;

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import sampleMarkdown from "../../../public/sample.md?raw";
 
 type MockResponse = { status: number; body: string };
 
 class MockXHR {
   static routes: Record<string, MockResponse> = {};
   static requests: string[] = [];
+  static uploads: FormData[] = [];
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   status = 0;
@@ -17,8 +19,9 @@ class MockXHR {
     this.url = url;
   }
 
-  send() {
+  send(data?: FormData) {
     MockXHR.requests.push(this.url);
+    if (this.method === "POST" && data) MockXHR.uploads.push(data);
     const route = MockXHR.routes[this.url];
     if (!route) {
       this.status = 404;
@@ -103,6 +106,7 @@ const setupTutorialDom = function () {
     <button id="runAllTute"></button>
     <button id="fullscreenTute"></button>
     <p id="tutorialError" hidden></p>
+    <dialog id="tutorialUploadDialog"><p id="tutorialUploadDialogText"></p></dialog>
   `;
 };
 
@@ -113,6 +117,7 @@ describe("tutorials integration", () => {
     setupTutorialDom();
     installTutorialRoutes();
     MockXHR.requests = [];
+    MockXHR.uploads = [];
     (globalThis as any).XMLHttpRequest = MockXHR;
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
@@ -133,6 +138,132 @@ describe("tutorials integration", () => {
     (document.getElementById("loadTutorialBtn") as HTMLButtonElement).click();
     expect(clickSpy).toHaveBeenCalled();
     clickSpy.mockRestore();
+  });
+
+  it("converts the sample Markdown on upload and reopens the saved HTML", async () => {
+    MockXHR.routes["/upload"] = { status: 200, body: "" };
+    const { initTutorials, renderLessonMaybe, processTutorialOutput } =
+      await import("../tutorials");
+    const { convertTutorialMarkdown } = await import("../tutorialMarkdown");
+    initTutorials({ convertMarkdown: convertTutorialMarkdown });
+    const clickSpy = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(function (this: HTMLInputElement) {
+        Object.defineProperty(this, "files", {
+          value: [new File([sampleMarkdown], "uploaded-sample.md")],
+        });
+        this.dispatchEvent(new Event("change"));
+      });
+    try {
+      document.getElementById("loadTutorialBtn")?.click();
+    } finally {
+      clickSpy.mockRestore();
+    }
+
+    await vi.waitFor(() => expect(MockXHR.uploads).toHaveLength(1));
+    const file = MockXHR.uploads[0].get("files[]") as File;
+    expect(file.name).toBe("uploadedsample.html");
+    expect(MockXHR.uploads[0].get("tutorial")).toBe("true");
+    const savedHTML = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+    expect(savedHTML).toContain("data-m2web-tutorial-math");
+    expect(savedHTML).not.toContain('class="katex"');
+
+    renderLessonMaybe("uploadedsample", 2);
+    const lesson = () => document.querySelector("section.current-lesson");
+    expect(document.getElementById("lessonNr")?.textContent?.trim()).toBe(
+      "2/5"
+    );
+    const code = lesson()?.querySelector<HTMLElement>(":scope > code.block");
+    expect(code?.dataset.language).toBe("Macaulay2");
+    expect(code?.textContent).toBe("R = QQ[x]");
+    const cell = document.createElement("div");
+    cell.append("input", document.createElement("br"), "output");
+    code.classList.add("copy");
+    processTutorialOutput(cell, code);
+    expect(code.nextElementSibling?.matches(".M2Block")).toBe(true);
+    expect(code.nextElementSibling?.textContent).toBe("output");
+
+    renderLessonMaybe("uploadedsample", 3);
+    expect(lesson()?.querySelectorAll(".katex")).toHaveLength(2);
+    expect(lesson()?.textContent).toContain("\\(");
+
+    MockXHR.routes["tutorials/reopened-sample.html"] = {
+      status: 200,
+      body: savedHTML,
+    };
+    renderLessonMaybe("reopened-sample", 3);
+    expect(lesson()?.querySelectorAll(".katex")).toHaveLength(2);
+    expect(lesson()?.querySelector(".katex-display")).not.toBeNull();
+    renderLessonMaybe("reopened-sample", 4);
+    expect(lesson()?.querySelectorAll("thead th")).toHaveLength(3);
+    expect(lesson()?.querySelectorAll("tbody tr")).toHaveLength(2);
+  });
+
+  it("keeps nested headings, non-M2 fences and literal math separate", async () => {
+    const { convertTutorialMarkdown } = await import("../tutorialMarkdown");
+    const html = convertTutorialMarkdown(
+      [
+        "# Title",
+        "",
+        "## Lesson one",
+        "",
+        "> ## Quoted heading",
+        ">",
+        "> ***",
+        "",
+        "***",
+        "",
+        "```sh",
+        "## Shell comment",
+        "echo hello",
+        "```",
+        "",
+        "```m2",
+        "x = 1",
+        "```",
+        "",
+        "Literal `$x_i$` and **math $(x)_i + (y)_j$**.",
+        "",
+        "$$",
+        "x_i",
+        "",
+        "+ y_j",
+        "$$",
+        "",
+        "<b>literal HTML</b>",
+        "",
+        "## Lesson two",
+      ].join("\n")
+    );
+    MockXHR.routes["tutorials/converted.html"] = { status: 200, body: html };
+    const { initTutorials, renderLessonMaybe } = await import("../tutorials");
+    initTutorials({ useAccordion: false });
+    renderLessonMaybe("converted", 1);
+
+    const lesson = document.querySelector("section.current-lesson");
+    expect(document.getElementById("lessonNr")?.textContent?.trim()).toBe(
+      "1/2"
+    );
+    expect(lesson?.querySelector("blockquote h2")?.textContent).toBe(
+      "Quoted heading"
+    );
+    expect(lesson?.querySelector("blockquote hr.separator")).toBeNull();
+    expect(lesson?.querySelector(":scope > hr.separator")).not.toBeNull();
+    expect(
+      lesson?.querySelector("pre code")?.getAttribute("data-language")
+    ).toBe("text");
+    expect(lesson?.querySelector("code.block")?.textContent).toBe("x = 1");
+    expect(lesson?.querySelector("p code")?.textContent).toBe("$x_i$");
+    expect(lesson?.querySelector("p code .katex")).toBeNull();
+    expect(lesson?.querySelector("strong .katex")).not.toBeNull();
+    expect(lesson?.querySelector(".katex-display")).not.toBeNull();
+    expect(lesson?.querySelector("b")).toBeNull();
+    expect(lesson?.textContent).toContain("<b>literal HTML</b>");
   });
 
   it("maps ArrowRight to next lesson in tutorial fullscreen mode", async () => {
