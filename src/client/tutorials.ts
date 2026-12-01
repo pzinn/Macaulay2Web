@@ -7,6 +7,7 @@ import { autoRender } from "./autoRender";
 import { mdToHTML, escapeHTML } from "./md";
 import { language } from "./htmlTools";
 import Prism from "prismjs";
+import "prismjs-macaulay2";
 
 interface Tutorial {
   body: HTMLElement;

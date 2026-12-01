@@ -10,6 +10,7 @@ import {
 } from "./htmlTools";
 import { webAppRegex } from "../common/tags";
 import Prism from "prismjs";
+import "prismjs-macaulay2";
 
 // partial support for unicode symbols
 // symbols are ordered; from most useful to least
