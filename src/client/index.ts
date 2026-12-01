@@ -53,8 +53,6 @@ const initDrawer = function () {
   syncScreenClass();
 };
 
-require("./js/prism-M2.js");
-
 require("./js/VectorGraphics.js");
 
 import { init } from "./main";

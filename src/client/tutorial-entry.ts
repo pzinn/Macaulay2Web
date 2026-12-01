@@ -2,7 +2,6 @@
 
 "use strict";
 
-require("./js/prism-M2.js");
 require("./js/VectorGraphics.js");
 
 import { init, myshell } from "./main";

@@ -1,8 +1,6 @@
 import { Shell } from "../client/terminal";
 import { webAppTags } from "../common/tags";
 
-require("../client/js/prism-M2.js");
-
 const b64DecodeUnicode = function (str: string) {
   // so complicated...
   return decodeURIComponent(

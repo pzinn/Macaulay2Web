@@ -32,6 +32,7 @@ import {
 import type { CompletionEntry } from "./editor";
 
 import Prism from "prismjs";
+import "prismjs-macaulay2";
 
 /*
 function dehtml(s) {
