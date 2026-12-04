@@ -473,6 +473,14 @@ dialog.app-dialog::backdrop {
     border: 0;
 }
 
+#editorDiv,
+#editorDelimiterPreview {
+    padding-left: 5px;
+    font-family: "Iosevka", monospace;
+    font-weight: normal;
+    white-space: pre;
+}
+
 #editorDiv {
     /* position: absolute; */ /* otherwise 2 scrollbars appear... fixed instead by inline style hack */
     position: relative;
@@ -483,21 +491,59 @@ dialog.app-dialog::backdrop {
     overflow: scroll;
     background: var(--bg-surface);
     color: var(--text-main);
-    white-space: pre;
     width: 100%;
     height: 100%;
     z-index: 1;
     resize: none;
     box-sizing: border-box;
     padding-top: 5px;
-    padding-left: 5px;
-    font-family: "Iosevka";
-    font-weight: normal;
 }
 
 #editorDiv.is-searching {
     outline: 3px solid color-mix(in srgb, var(--bg-menu) 88%, var(--text-link));
     outline-offset: -3px;
+}
+
+#editorDelimiterPreview:not([hidden]) {
+    position: absolute;
+    z-index: 2;
+    top: 48px;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+    display: flex;
+    align-items: baseline;
+    padding-block: 2px;
+    padding-right: 8px;
+    border-block: 1px solid var(--border-main);
+    background: var(--bg-button);
+    color: var(--text-main);
+    box-shadow: 0 1px 4px var(--shadow-soft);
+    pointer-events: none;
+}
+
+.delimiter-preview-line {
+    flex: none;
+    margin-left: 1ch;
+    padding-inline: 0.6ch;
+    border-radius: 3px;
+    background: var(--bg-surface);
+    font-size: 0.85em;
+}
+
+.delimiter-preview-viewport {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.delimiter-preview-code {
+    display: inline-block;
+}
+
+#editorDelimiterPreview mark {
+    color: inherit;
+    background: color-mix(in srgb, var(--text-marker-valid) 35%, var(--bg-button));
 }
 
 .editorDirectory {

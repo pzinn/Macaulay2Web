@@ -36,6 +36,7 @@ import {
   dynamicAutoCompleteHandling,
 } from "./editor";
 import type { CompletionRequester } from "./editor";
+import { setupDelimiterPreview } from "./delimiterPreview";
 import {
   activateTabInContainer,
   computeResizeFlexBasis,
@@ -703,6 +704,10 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
   const terminal = document.getElementById("terminal");
   const terminalDiv = document.getElementById("terminalDiv");
   const chatForm = document.getElementById("chatForm");
+  const updateDelimiterPreview = setupDelimiterPreview(
+    editor,
+    document.getElementById("editorDelimiterPreview")
+  );
 
   let evaluateMarker = null;
 
@@ -969,9 +974,11 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
 
   const editorInput = function (e: InputEvent) {
     if (autoSaveTimeout) window.clearTimeout(autoSaveTimeout);
-    if (e.inputType === "insertText" || e.inputType === "deleteContentBackward")
-      // what else?
-      delimiterHandling(editor);
+    updateDelimiterPreview(
+      e.inputType === "insertText" || e.inputType === "deleteContentBackward"
+        ? delimiterHandling(editor)
+        : undefined
+    );
     autoSaveTimeout = window.setTimeout(autoSave, 30000);
   };
 
@@ -1021,6 +1028,7 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
   };
 
   const editorKeyDown = function (e) {
+    updateDelimiterPreview();
     removeAutoComplete(false, true); // remove autocomplete menu if open and move caret to right after
     //removeDelimiterHighlight(editor);
     if (currentFileIsDirectory) {
@@ -1137,7 +1145,7 @@ const extra2 = function (requestCompletions?: CompletionRequester) {
     if (e.key == "Enter" && !e.shiftKey && enterPressed) autoIndent(editor);
     enterPressed = false;
     if (e.key.startsWith("Arrow") || e.key.startsWith("Page"))
-      delimiterHandling(editor);
+      updateDelimiterPreview(delimiterHandling(editor));
     if (highlightTimeout) window.clearTimeout(highlightTimeout);
     if (!fileName || fileName.endsWith(".m2")) {
       highlightTimeout = window.setTimeout(function () {

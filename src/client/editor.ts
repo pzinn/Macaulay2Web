@@ -492,7 +492,9 @@ const matchingClosingDelimiter = function (opening: string) {
   return closingDelimiters[openingDelimiters.indexOf(opening)];
 };
 
-const delimiterHandling = function (el) {
+type ClosingDelimiterMatch = { openingPos: number; marker: HTMLElement };
+
+const delimiterHandling = function (el): ClosingDelimiterMatch | undefined {
   const sel = window.getSelection();
   if (!sel.isCollapsed) return;
   const input = el.textContent;
@@ -506,8 +508,7 @@ const delimiterHandling = function (el) {
   }
   let index = closingDelimiters.indexOf(key);
   if (index >= 0) {
-    closingDelimiterHandling(pos - 1, el, info);
-    return;
+    return closingDelimiterHandling(pos - 1, el, info);
   }
   index = openingDelimiters.indexOf(key);
   if (index >= 0) {
@@ -528,9 +529,13 @@ const quoteHandling = function (pos: number, el, info: LexInfo) {
   return true;
 };
 
-const closingDelimiterHandling = function (pos: number, el, info: LexInfo) {
+const closingDelimiterHandling = function (
+  pos: number,
+  el,
+  info: LexInfo
+): ClosingDelimiterMatch | undefined {
   const input = el.textContent;
-  if (!info.code[pos]) return true;
+  if (!info.code[pos]) return;
   const expectedOpening = matchingOpeningDelimiter(input[pos]);
   const stack = [];
   for (let i = 0; i <= pos; i++) {
@@ -543,17 +548,18 @@ const closingDelimiterHandling = function (pos: number, el, info: LexInfo) {
           openingPos !== undefined &&
           input[openingPos] == expectedOpening
         ) {
-          addMarkerEl(el, openingPos).classList.add("valid-marker");
+          const marker = addMarkerEl(el, openingPos);
+          marker.classList.add("valid-marker");
           addMarkerEl(el, pos).classList.add("valid-marker");
-        } else addMarkerEl(el, pos).classList.add("error-marker");
-        setCaret(el, pos + 1);
-        return true;
+          setCaret(el, pos + 1);
+          return { openingPos, marker };
+        }
+        break;
       }
     }
   }
   addMarkerEl(el, pos).classList.add("error-marker");
   setCaret(el, pos + 1);
-  return true;
 };
 
 const openingDelimiterHandling = function (pos: number, el, info: LexInfo) {
@@ -760,4 +766,4 @@ export {
   dynamicAutoCompleteHandling,
 };
 
-export type { CompletionEntry, CompletionRequester };
+export type { ClosingDelimiterMatch, CompletionEntry, CompletionRequester };

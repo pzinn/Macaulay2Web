@@ -295,6 +295,8 @@ const selectRowColumn = function (el, location: ParsedLocation) {
   return true;
 };
 
+const transientMarkerDuration = 1500;
+
 const addMarker = function (perma?) {
   // perma means don't remove it after 1.5s
   // markers are used for scrolling or highlighting
@@ -303,7 +305,7 @@ const addMarker = function (perma?) {
   if (!perma)
     setTimeout(function () {
       marker.remove();
-    }, 1500);
+    }, transientMarkerDuration);
   return marker;
 };
 
@@ -395,6 +397,7 @@ export {
   parsedLocationNeedsCaretMarker,
   selectRowColumn,
   addMarker,
+  transientMarkerDuration,
   addMarkerEl,
   addMarkerPos,
   stripId,
