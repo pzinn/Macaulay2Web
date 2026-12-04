@@ -27,6 +27,7 @@ function extractTag(text: string, tag: string) {
 window.renderhelp = function (text) {
   text = b64DecodeUnicode(text);
   const msg = extractTag(text, "body");
+  if (!msg) throw new Error("No documentation body found");
   const title = extractTag(text, "title");
   if (title) {
     const el = document.createElement("title");
@@ -46,7 +47,5 @@ window.renderhelp = function (text) {
 
   // now cleanup for prerendering
   document.body.classList.remove("M2Html");
-  document.body.removeAttribute("onload");
   document.getElementById("renderscript").remove();
-  document.querySelector("base").remove();
 };

@@ -69,7 +69,7 @@
     "build:debug": "webpack --env debug",
     "build:debug-minimal": "webpack --env debug --env minimal",
     "build:debug-tutorial": "webpack --env debug --env tutorial",
-    "build:css": "cd src/client/css; sass ../../../KaTeX/src/styles/katex.scss katex.css; sed -i 's#../../fonts/#fonts/KaTeX/#g' katex.css; cat katex.css VectorGraphics.css interface_common.css interface_minimal.css prism-M2.css | postcss -o ../../../public/minimal.css && cat katex.css VectorGraphics.css interface_common.css interface_controls.css interface_tutorial.css interface_extra.css prism-M2.css | postcss -o ../../../public/index.css && cat katex.css VectorGraphics.css interface_common.css interface_controls.css interface_tutorial.css prism-M2.css | postcss -o ../../../public/tutorial.css",
+    "build:css": "bash src/client/css/build.sh",
     "update-symbols": "M2 --script update-symbols.m2",
     "start": "node dist/server/index.js",
     "docker": "npm run build && npm start docker",
@@ -82,6 +82,8 @@
     "format": "prettier --write src/*/*.ts",
     "build:renderhelp": "webpack --config webpack-renderhelp.config.js",
     "start:renderhelp": "node src/renderhelp/index.js",
+    "docs:update": "node src/renderhelp/index.js --build",
+    "test:renderhelp": "node src/renderhelp/docs-tree.test.js",
     "test:client": "vitest run",
     "test:client:watch": "vitest",
     "test:server": "vitest run --config vitest.server.config.ts"

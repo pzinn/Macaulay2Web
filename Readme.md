@@ -126,6 +126,47 @@ The root `Dockerfile` builds the runtime image used by Macaulay2Web users. It st
 docker build -t m2container .
 ```
 
+## Updating Help Pages and M2 Source
+
+Run the documentation job from the Macaulay2Web checkout on the web server. It needs the checkout's npm dependencies (including dev dependencies), the KaTeX submodule, Chrome or Chromium, and access to Docker. It does not need a host installation of Macaulay2 or a running Macaulay2Web server. Use the same **locally installed** image as your user containers. The job extracts both `/usr/share/doc/Macaulay2` and `/usr/share/Macaulay2` from a temporary container without starting it or pulling an image. Only the help HTML is rendered; the M2 code and its assets are copied unchanged.
+
+Try a single page before publishing:
+
+```bash
+npm run docs:update -- --docker-image m2container --test
+```
+
+This prints the staged documentation path and leaves the live files alone. Open `Macaulay2Doc/html/_determinant.html` inside that directory to inspect the result. Use `--test3` for a VectorGraphics page, or pass page paths relative to the raw documentation root. `--output /path/to/new-directory` stages the two trees at `doc/Macaulay2` and `Macaulay2` inside that directory.
+
+`--source /path/to/raw/docs` uses an unpacked tree instead of Docker. The job looks for `Macaulay2` alongside `doc`; pass `--m2-dir` if the code tree is elsewhere. You can stage a local docs-only preview without it, but publishing requires both trees. `--style-dir` can override the `Style` assets used by the rendered docs. Set `CHROME_BIN` or pass `--browser` if Chrome is not at `/usr/bin/google-chrome`. If Docker needs passwordless `sudo`, add `--sudo-docker`; only the Docker commands run with `sudo`.
+
+**One-time setup** for a host where this job manages both public paths. Create a release directory writable by the deployment account. If either public directory already exists, preserve it in a baseline release before changing its path to a symlink. Do not replace files managed by a host Macaulay2 package.
+
+```bash
+sudo install -d -m 0755 -o "$(id -un)" /var/lib/m2web-docs
+release_root=/var/lib/m2web-docs
+mkdir -p "$release_root/previous/doc"
+# Run each move only if the corresponding directory already exists and you manage it:
+sudo mv -T /usr/share/doc/Macaulay2 "$release_root/previous/doc/Macaulay2"
+sudo mv -T /usr/share/Macaulay2 "$release_root/previous/Macaulay2"
+# Set the public paths once:
+ln -sT previous "$release_root/current"
+sudo ln -sT "$release_root/current/doc/Macaulay2" /usr/share/doc/Macaulay2
+sudo ln -sT "$release_root/current/Macaulay2" /usr/share/Macaulay2
+```
+
+If you already tried the docs-only layout, migrate the existing release into the `previous/doc/Macaulay2` slot and repoint the public docs link to `current/doc/Macaulay2` before switching to a paired release.
+
+**For each deployment**, after updating the checkout or Macaulay2 image, run:
+
+```bash
+npm run docs:update -- --docker-image m2container --publish /var/lib/m2web-docs/current
+```
+
+The command builds the renderer and stylesheet in scratch space and regenerates the docs. The pages carry their own stylesheet and fonts, so a later Web or KaTeX update does not change how the already-rendered pages look. Rendering uses a temporary loopback server, independent of the live HTTP or HTTPS port. The command switches `current` for **both** trees only after copying the code and rendering all the docs successfully. Test runs cannot publish. Both public URLs work without restarting Macaulay2Web.
+
+The command reports the previous target. To roll back, create a new symlink beside `current` pointing to that previous release, then use `mv -Tf` to replace `current` with it. Old releases are kept until the operator removes them. Keep at least the current and previous release, and allow space for another complete release plus the raw docs and staging tree during the build.
+
 ## Security Model
 
 Docker mode is the recommended mode. Each user gets a separate container with resource limits defined in `src/server/defaultOptions.ts`.
