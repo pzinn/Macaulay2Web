@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 // where original help files are taken
 const sourcePath =
-  "/home/pzinn/M2/M2/BUILD/fedora/usr-dist/common/share/doc/Macaulay2/";
+  "/home/pzinn/M2/M2/BUILD/fedora-release/usr-dist/common/share/doc/Macaulay2/";
 // where they're written
 const targetPath = "/usr/share/doc/Macaulay2/";
 // browser
@@ -87,6 +87,8 @@ const head = fs.readFileSync("src/renderhelp/head.html").toString();
         );
       }
       try {
+        // A base URL resolves assets but does not give a blank tab an origin.
+        await page.goto("http://localhost:8002/robots.txt");
         await page.setContent(content);
         fs.mkdirSync(path.dirname(targetPath + filename), { recursive: true });
         fs.writeFileSync(targetPath + filename, await page.content()); // serialized HTML of page DOM.
