@@ -153,6 +153,28 @@ describe.each(managers)("$label", ({ create, configureSuccessfulExec }) => {
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
     expect(first.mock.calls[0][0]).toBe(second.mock.calls[0][0]);
+    expect(first.mock.calls[0][0].unusedReapEligible).toBe(true);
+  });
+
+  it("does not mark containers recovered at startup as unused", () => {
+    mocks.exec.mockImplementation((command, next) => {
+      if (command === "sudo docker ps -q") return next(null, "existing\n", "");
+      next(null, JSON.stringify([{
+        Name: "/m2Port41000",
+        Config: { Labels: { clientId: "existing-client" } },
+        NetworkSettings: {
+          Ports: { "22/tcp": [{ HostPort: "41000" }] },
+          Networks: { bridge: { IPAddress: "172.17.0.12" } },
+        },
+      }]), "");
+    });
+    const ready = vi.fn();
+    create().recoverInstances(ready);
+
+    expect(ready).toHaveBeenCalledOnce();
+    const instance: Instance = mocks.clients["existing-client"].instance;
+    expect(instance.numInputs).toBe(0);
+    expect(instance.unusedReapEligible).toBeFalsy();
   });
 
   it("restores saved files before exposing a new container", () => {

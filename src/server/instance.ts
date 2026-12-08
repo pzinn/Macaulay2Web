@@ -6,6 +6,7 @@ interface Instance {
   containerName?: string;
   lastActiveTime: number;
   numInputs: number;
+  unusedReapEligible?: boolean;
   containerId?: string;
   killNotify?: () => void;
   removalInProgress?: boolean;

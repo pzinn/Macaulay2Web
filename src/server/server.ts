@@ -17,6 +17,7 @@ import {
   sanitizeTutorialFileName,
 } from "./tutorialArchive";
 import { describeMathProgramExit } from "./mathProgramExit";
+import { UnusedContainerReaper } from "./unusedContainerReaper";
 import { performance } from "perf_hooks";
 import {
   OutputLimitReason,
@@ -210,6 +211,32 @@ const constructM2Command = function (): string {
 // Suppress "unexpected exit" notifications for channels deliberately closed by the server.
 const expectedChannelCloses = new WeakSet<ssh2.ClientChannel>();
 
+const unusedContainers = new UnusedContainerReaper((client, instance, done) => {
+  if (clients[client.id]?.instance !== instance) return done();
+  const channel = client.channel;
+  const closeWasExpected = channel && expectedChannelCloses.has(channel);
+  expectMathProgramClose(client);
+  logger.info(
+    "Archiving unused container after disconnect: " + instance.containerName,
+    client
+  );
+  instanceManager.removeInstanceFromId(client.id, function (error) {
+    if (error) {
+      if (channel && !closeWasExpected) expectedChannelCloses.delete(channel);
+      logger.warn(
+        "Could not reclaim unused container " + instance.containerName + ": " + error,
+        client
+      );
+    } else {
+      logger.info("Reclaimed unused container: " + instance.containerName, client);
+    }
+    done(error);
+  });
+});
+
+const markContainerUsed = (client: Client) => unusedContainers.useContainer(client);
+const beginContainerRead = (client: Client) => unusedContainers.beginRead(client);
+
 const expectMathProgramClose = function (client: Client) {
   if (client.channel) expectedChannelCloses.add(client.channel);
 };
@@ -314,13 +341,17 @@ const spawnMathProgram = function (client: Client, next) {
 const addNewSocket = function (client: Client, socket: Socket) {
   logger.info("Adding new socket", client);
   client.sockets.push(socket);
+  unusedContainers.connected(client);
 };
 
 const socketDisconnectAction = function (socket: Socket, client: Client) {
   return function () {
     logger.info("Removing socket", client);
     const index = client.sockets.indexOf(socket);
-    if (index >= 0) client.sockets.splice(index, 1);
+    if (index >= 0) {
+      client.sockets.splice(index, 1);
+      unusedContainers.disconnected(client);
+    }
   };
 };
 
@@ -676,6 +707,11 @@ const fileUpload2 = function (request, response) {
   const fileList = request.files;
   const id = request.body.id;
   const client = id && clients[id] && clients[id].instance ? clients[id] : null;
+  if (client && !markContainerUsed(client)) {
+    fileList.forEach((file) => unlink(file.path));
+    response.sendStatus(503);
+    return;
+  }
   if (client) logger.info("File upload", client);
 
   let str = "";
@@ -794,6 +830,7 @@ const sanitizeClient = function (
             client.savedOutputDropping = false;
           }
           client.saneState = true;
+          unusedContainers.readyToUse(client);
           if (next) next(true);
         } else {
           // Remove the unusable container before creating its replacement.
@@ -820,6 +857,7 @@ const sanitizeClient = function (
     } else {
       logger.info("Has mathProgram instance", client);
       client.saneState = true;
+      unusedContainers.readyToUse(client);
       if (next) next(true);
     }
   });
@@ -887,6 +925,7 @@ const socketInputAction = function (socket: Socket, client: Client) {
       );
       return;
     }
+    if (!markContainerUsed(client)) return;
     logger.info("Receiving input: " + short(msg), client);
     if (msg == "\x03") clearCompletionOutputBuffer(client);
     //      updateLastActiveTime(client); // only output now triggers that
@@ -913,7 +952,12 @@ const socketCompletionRequestAction = function (
       logger.warn("Rejecting malformed completion request", client);
       return;
     }
-    if (!client.saneState || !client.channel || !client.channel.writable) {
+    if (
+      !client.saneState ||
+      !client.channel ||
+      !client.channel.writable ||
+      !markContainerUsed(client)
+    ) {
       safeEmit(socket, "completion-response", { id, completions: null });
       return;
     }
@@ -934,6 +978,7 @@ const socketCompletionRequestAction = function (
 
 const socketResetAction = function (socket: Socket, client: Client) {
   return function () {
+    if (!markContainerUsed(client)) return;
     logger.info("Received reset", client);
     systemChat(client, "Resetting M2.");
     if (client.saneState) {
@@ -996,9 +1041,6 @@ const attachSocketHandlers = function (socketServer: Server) {
     const client = clientExistenceCheck(clientId);
     logger.info("Connected", client);
     addNewSocket(client, socket);
-    sanitizeClient(client, function () {
-      safeEmit(socket, "instance", clientId);
-    });
     socket.on("input", socketInputAction(socket, client));
     socket.on(
       "completion-request",
@@ -1011,6 +1053,12 @@ const attachSocketHandlers = function (socketServer: Server) {
     socket.on("error", socketErrorAction(client));
     socket.on("fileexists", socketFileExists(socket, client));
     socket.on("deletefile", socketDeleteFile(socket, client));
+    unusedContainers.afterRemoval(client, () => {
+      if (!socket.connected) return;
+      sanitizeClient(client, function () {
+        safeEmit(socket, "instance", clientId);
+      });
+    });
   });
 };
 
@@ -1118,6 +1166,8 @@ export {
   unlink,
   sshCredentials,
   instanceManager,
+  markContainerUsed,
+  beginContainerRead,
   expectMathProgramClose,
   notifyExpectedMathProgramStop,
 };

@@ -3,7 +3,13 @@ import fs = require("fs");
 import { Client, userSpecificPath } from "./client";
 import path = require("path");
 import { logger } from "./logger";
-import { staticFolder, unlink, options, sshCredentials } from "./server";
+import {
+  staticFolder,
+  unlink,
+  options,
+  sshCredentials,
+  beginContainerRead,
+} from "./server";
 import { instanceDownloadCandidates } from "./fileTransferPaths";
 
 // note that downloadFromInstance is currently called in two distinct ways: (see in server.ts)
@@ -22,7 +28,6 @@ const downloadFromInstance = function (
     ? "root"
     : path.basename(sourceFileName);
   if (!fileName || !client.instance || !client.instance.host) return next();
-  const sshConnection: ssh2.Client = new ssh2.Client();
 
   const userPath = userSpecificPath(client.id);
   const targetPath = staticFolder + userPath;
@@ -45,6 +50,19 @@ const downloadFromInstance = function (
     return;
   }
 
+  const credentials = sshCredentials(client.instance);
+  const endRead = beginContainerRead(client);
+  if (!endRead) return next();
+  const sshConnection: ssh2.Client = new ssh2.Client();
+  let finished = false;
+  const finish = (file?: string) => {
+    if (finished) return;
+    finished = true;
+    endRead(file !== undefined);
+    sshConnection.end();
+    if (file === undefined) next();
+    else next(file);
+  };
   sshConnection.on("ready", function () {
     sshConnection.sftp(function (generateError, sftp) {
       let sourceFileName1; // adjusted for possible base dir
@@ -52,13 +70,11 @@ const downloadFromInstance = function (
       const success = function () {
         logger.info("successfully downloaded " + sourceFileName1, client);
         setTimeout(() => unlink(targetFileName), 1000 * 60 * 10);
-        sshConnection.end();
-        next(userPath + fileName);
+        finish(userPath + fileName);
       };
       const failure = function () {
         logger.warn("failed to download " + sourceFileName, client);
-        sshConnection.end();
-        next();
+        finish();
       };
 
       if (generateError) {
@@ -117,10 +133,10 @@ const downloadFromInstance = function (
   });
   sshConnection.on("error", function (error) {
     logger.error("ssh2 connection failed: " + error, client);
-    sshConnection.end(); // we don't want more errors produced
-    next();
+    finish();
   });
-  sshConnection.connect(sshCredentials(client.instance));
+  sshConnection.once("close", () => finish());
+  sshConnection.connect(credentials);
 };
 
 export { downloadFromInstance };

@@ -33,6 +33,7 @@ const setup = () => {
     sshKey: "",
     lastActiveTime: 0,
     numInputs: 0,
+    unusedReapEligible: true,
   };
   client.outputProtection.bytesThisInput = 100;
   client.controlOutputBuffer = "pending completion";
@@ -61,6 +62,7 @@ describe("incoming terminal input", () => {
       expect(write).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
       expect(client.instance.numInputs).toBe(0);
+      expect(client.instance.unusedReapEligible).toBe(true);
       expect(client.outputProtection.bytesThisInput).toBe(100);
       expect(client.controlOutputBuffer).toBe("pending completion");
 
@@ -88,6 +90,7 @@ describe("incoming terminal input", () => {
 
     expect(write).toHaveBeenCalledExactlyOnceWith(msg, expect.any(Function));
     expect(client.instance.numInputs).toBe(1);
+    expect(client.instance.unusedReapEligible).toBe(false);
     expect(client.outputProtection.bytesThisInput).toBe(0);
     expect(client.controlOutputBuffer).toBe("pending completion");
     expect(logger.warn).not.toHaveBeenCalled();

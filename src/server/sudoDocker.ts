@@ -155,6 +155,7 @@ class SudoDockerContainersInstanceManager implements InstanceManager {
       instance.clientId = clientId;
       instance.lastActiveTime = Date.now();
       instance.numInputs = 0;
+      instance.unusedReapEligible = true;
       self.dependencies.exec(
         self.constructDockerRunCommand(self.resources, instance),
         function (error) {

@@ -1,9 +1,10 @@
 import ssh2 = require("ssh2");
 import { Client } from "./client";
 import { logger } from "./logger";
-import { sshCredentials } from "./server";
+import { sshCredentials, markContainerUsed } from "./server";
 
 const execInInstance = function (client: Client, cmd: string, next) {
+  if (!client.instance || !markContainerUsed(client)) return next("No active container.");
   const sshConnection: ssh2.Client = new ssh2.Client();
   sshConnection.on("ready", function () {
     logger.info("executing " + cmd, client);

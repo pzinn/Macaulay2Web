@@ -1,7 +1,7 @@
 import { Client } from "./client";
 import ssh2 = require("ssh2");
 import { logger } from "./logger";
-import { options, sshCredentials } from "./server";
+import { options, sshCredentials, markContainerUsed } from "./server";
 import { normalizeInstancePath } from "./fileTransferPaths";
 
 const deleteFromInstance = function (client: Client, fileName: string, next) {
@@ -12,6 +12,8 @@ const deleteFromInstance = function (client: Client, fileName: string, next) {
   if (!targetPath || !client.instance || !client.instance.host) {
     return next("Invalid file name.", true);
   }
+  if (!markContainerUsed(client))
+    return next("The session is being archived. Try again after reconnecting.", true);
 
   const sshConnection: ssh2.Client = new ssh2.Client();
   sshConnection.on("ready", function () {

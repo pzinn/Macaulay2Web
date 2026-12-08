@@ -171,6 +171,8 @@ The command reports the previous target. To roll back, create a new symlink besi
 
 Docker mode is the recommended mode. Each user gets a separate container with resource limits defined in `src/server/defaultOptions.ts`.
 
+In `docker` and `new` modes, a newly created container with no M2 or private file activity is archived and removed five minutes after its last browser connection closes. Reconnecting within that period cancels cleanup. Containers recovered after a server restart and containers already in use are unaffected by this timer. Look for `Reclaimed unused container` in the server log to track removals.
+
 Local mode is only for trusted development. It runs Macaulay2 directly on the host, so Macaulay2 commands can access host files and processes with the privileges of the server process.
 
 Authentication is optional. If `public/users.htpasswd` exists, HTTP basic authentication is enabled and the authenticated username becomes the Macaulay2Web user id. Otherwise users are identified by generated ids stored in cookies, or by explicit `?user=...` URL parameters.

@@ -173,6 +173,7 @@ class NewDockerContainersInstanceManager implements InstanceManager {
       instance.port = 22;
       instance.lastActiveTime = Date.now();
       instance.numInputs = 0;
+      instance.unusedReapEligible = true;
       self.dependencies.exec(
         self.constructDockerRunCommand(self.resources, instance),
         function (error) {
