@@ -84,6 +84,7 @@ pre[class*="language-"] {
 }
 */
 
+.token.boolean,
 .token.constant {
     /*	color: #008b8b; */
     --token-color: var(--syntax-constant);
